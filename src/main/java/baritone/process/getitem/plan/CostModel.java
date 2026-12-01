@@ -62,6 +62,16 @@ public final class CostModel {
             {"minecraft:leaves", "4"},
     };
     private static final Object[][] EXPLICIT = {
+            {"minecraft:poppy", 12.0}, {"minecraft:dandelion", 12.0}, {"minecraft:cornflower", 15.0},
+            {"minecraft:azure_bluet", 15.0}, {"minecraft:oxeye_daisy", 15.0}, {"minecraft:lily_of_the_valley", 15.0},
+            {"minecraft:allium", 20.0}, {"minecraft:blue_orchid", 20.0}, {"minecraft:orange_tulip", 20.0},
+            {"minecraft:red_tulip", 20.0}, {"minecraft:white_tulip", 20.0}, {"minecraft:pink_tulip", 20.0},
+            {"minecraft:sunflower", 20.0}, {"minecraft:lilac", 20.0}, {"minecraft:rose_bush", 20.0}, {"minecraft:peony", 20.0},
+            {"minecraft:tuff", 5.0}, {"minecraft:sulfur", 25.0}, {"minecraft:cinnabar", 25.0},
+            {"minecraft:cobweb", 20.0},
+            {"minecraft:lily_pad", 8.0}, {"minecraft:vine", 10.0},
+            {"minecraft:sea_pickle", 15.0}, {"minecraft:cocoa", 25.0},
+            {"minecraft:kelp", 8.0},
             {"minecraft:gravel", 3.0}, {"minecraft:clay", 15.0}, {"minecraft:obsidian", 60.0},
             {"minecraft:end_stone", 3.0}, {"minecraft:glowstone", 20.0}, {"minecraft:magma_block", 15.0},
             {"minecraft:soul_sand", 4.0}, {"minecraft:soul_soil", 4.0}, {"minecraft:smooth_basalt", 8.0},

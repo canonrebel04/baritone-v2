@@ -32,11 +32,14 @@ import net.minecraft.world.level.material.Fluids;
  * nothing ripe left so the process re-plans.
  */
 public final class HarvestTask extends GatherTask {
+    private static final int HOE_PREP_TIMEOUT_TICKS = 200;
+
     private final BlockPos center;
     private final int range;
     private boolean started;
     private boolean hoed;
     private BlockPos hoeTarget;
+    private int hoeTicks;
 
     public HarvestTask(Baritone baritone, GameData data, PlanStep step) {
         super(baritone, data, step);
@@ -50,7 +53,7 @@ public final class HarvestTask extends GatherTask {
         if (reached()) return finish();
         if (!hoed && Baritone.settings().getItemHoeSoil.value) {
             if (ctx.playerFeet().distSqr(center) > (range + 16L) * (range + 16L)) return walkNear(center, range);
-            PathingCommand hoe = hoeNext();
+            PathingCommand hoe = hoeTicks++ < HOE_PREP_TIMEOUT_TICKS ? hoeNext() : null;
             if (hoe != null) return hoe;
             hoed = true;
         }
@@ -78,19 +81,16 @@ public final class HarvestTask extends GatherTask {
      * Skips hoeing entirely when no hoe is in the inventory.
      */
     private PathingCommand hoeNext() {
-        if (hoeTarget != null && alreadyFarmland(hoeTarget)) hoeTarget = null;
+        if (hoeTarget != null && !isHoeable(ctx.world().getBlockState(hoeTarget))) hoeTarget = null;
         if (hoeTarget == null) hoeTarget = findHoeSpot();
         if (hoeTarget == null) return null;
         if (!hold(HarvestTask::isHoe)) {
-            hoeTarget = null;
-            return null; // no hoe: leave the soil and let FarmProcess work with what is already farmland
+            // A hoe in the main inventory may still be moving to the hotbar.
+            return ctx.player().getInventory().getNonEquipmentItems().stream().anyMatch(HarvestTask::isHoe)
+                    ? pause() : null;
         }
         PathingCommand cmd = useBlock(hoeTarget);
         return cmd == null ? pause() : cmd;
-    }
-
-    private boolean alreadyFarmland(BlockPos p) {
-        return ctx.world().getBlockState(p).is(Blocks.FARMLAND);
     }
 
     private static boolean isHoe(ItemStack s) {

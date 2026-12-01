@@ -17,6 +17,7 @@
 
 package baritone.process.getitem.sources;
 
+import baritone.api.Settings.FarmHoe;
 import baritone.process.getitem.knowledge.FarmRegistry;
 import baritone.process.getitem.knowledge.VillagerMemory;
 import baritone.process.getitem.plan.Source;
@@ -31,6 +32,19 @@ public final class SourceCatalog {
     public static final double WALK = 4.3;
 
     private SourceCatalog() {
+    }
+
+    public static List<Source> growCrops(FarmHoe tier) {
+        List<Source> out = new ArrayList<>();
+        for (var candidate : FarmHoe.values()) {
+            if (candidate == FarmHoe.Auto || tier != FarmHoe.Auto && tier != candidate) continue;
+            String hoe = "minecraft:" + candidate.name().toLowerCase(Locale.ROOT) + "_hoe";
+            for (String crop : List.of("wheat", "beetroot")) {
+                out.add(new Source(Source.Kind.GROW, "minecraft:" + crop, 1, 3, 1200, Integer.MAX_VALUE,
+                        Map.of("minecraft:" + crop + "_seeds", 1), hoe, crop, "Plant, grow and harvest " + crop));
+            }
+        }
+        return out;
     }
 
     static double travel(double dist) {

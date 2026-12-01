@@ -2381,6 +2381,9 @@ public final class Settings {
     public final Setting<Boolean> getItemUseTrades = new Setting<>(true);
 
     /** Get Item (A33/A39): harvest ripe crops on farms seen nearby (only what is ripe; replants via FarmProcess). */
+    public enum FarmHoe { Auto, Wooden, Stone, Copper, Iron, Golden, Diamond, Netherite }
+    public final Setting<FarmHoe> getItemFarmHoe = new Setting<>(FarmHoe.Auto);
+    public final Setting<Boolean> getItemWaitAllCrops = new Setting<>(false);
     public final Setting<Boolean> getItemUseFarms = new Setting<>(true);
 
     /**

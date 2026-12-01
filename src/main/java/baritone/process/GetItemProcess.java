@@ -498,6 +498,7 @@ public final class GetItemProcess extends BaritoneProcessHelper implements IGetI
             out.addAll(SourceCatalog.trades(knowledge.base().villagers.all(), dim, me.getX(), me.getY(), me.getZ(), r));
         }
         if (Baritone.settings().getItemUseFarms.value) {
+            out.addAll(SourceCatalog.growCrops(Baritone.settings().getItemFarmHoe.value));
             out.addAll(SourceCatalog.farms(knowledge.base().farms.all(), dim, me.getX(), me.getY(), me.getZ(), r));
         }
         if (Baritone.settings().getItemUseFishing.value) out.addAll(SourceCatalog.fishing(census.waterDist));
@@ -997,6 +998,8 @@ public final class GetItemProcess extends BaritoneProcessHelper implements IGetI
                 switch (step.source.kind) {
                     case TRADE:
                         return new TradeTask(baritone, data, knowledge, step);
+                    case GROW:
+                        return new GrowCropTask(baritone, data, step);
                     case HARVEST:
                         if ("minecraft:sweet_berries".equals(step.source.item)) return new BerryTask(baritone, data, step);
                         if ("minecraft:kelp".equals(step.source.item)) return new KelpTask(baritone, data, step);

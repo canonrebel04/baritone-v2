@@ -56,6 +56,18 @@ public class GetItemLeftoversTest {
     }
 
     @Test
+    public void wheatFromEmptyInventoryBuildsItsPrerequisites() {
+        Planner.Options options = new Planner.Options();
+        options.sources = SourceCatalog.growCrops(baritone.api.Settings.FarmHoe.Auto);
+        options.seenBlocks = Set.of("minecraft:oak_log", "minecraft:short_grass");
+        Plan result = planner.plan(Goal.item("minecraft:wheat", 4), Map.of(), options);
+        assertTrue(result.explain().toString(), result.success);
+        assertEquals(Integer.valueOf(4), GetItemPlannerTest.simulate(result, Map.of()).get("minecraft:wheat"));
+        assertTrue(result.steps.stream().anyMatch(step -> step.blocks.contains("minecraft:short_grass")));
+        assertTrue(result.steps.stream().anyMatch(step -> step.source != null && step.source.kind == Source.Kind.GROW));
+    }
+
+    @Test
     public void bookshelfOffsetsAreTheVanillaRing() {
         List<BlockPos> offs = BookshelfPower.offsets();
         assertEquals(32, offs.size());
