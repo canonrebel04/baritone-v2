@@ -45,7 +45,8 @@ public final class AStarPathFinder extends AbstractNodeCostSearch {
     private final CalculationContext calcContext;
 
     public AStarPathFinder(BetterBlockPos realStart, int startX, int startY, int startZ, Goal goal, Favoring favoring, CalculationContext context) {
-        super(realStart, startX, startY, startZ, goal, context);
+        super(realStart, startX, startY, startZ, goal, context,
+                Baritone.settings().pathingMapDefaultSize.value, Baritone.settings().pathingMapLoadFactor.value);
         this.favoring = favoring;
         this.calcContext = context;
     }

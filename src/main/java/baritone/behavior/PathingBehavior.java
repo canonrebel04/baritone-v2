@@ -54,6 +54,7 @@ import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -386,6 +387,9 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             if (!isSafeToCancel()) {
                 return;
             }
+            if (current != null) {
+                lastCommittedPath = current.failed() ? null : current.getPath();
+            }
             current = null;
             next = null;
         }
@@ -398,12 +402,8 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
         queuePathEvent(PathEvent.CANCELED);
         synchronized (pathPlanLock) {
             getInProgress().ifPresent(AbstractNodeCostSearch::cancel);
+            lastCommittedPath = null;
             if (current != null) {
-                if (!current.failed()) {
-                    lastCommittedPath = current.getPath();
-                } else {
-                    lastCommittedPath = null;
-                }
                 current = null;
                 next = null;
                 baritone.getInputOverrideHandler().clearAllKeys();
@@ -544,103 +544,109 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             logDebug("Simplifying " + goal.getClass() + " to GoalXZ due to distance");
         }
         inProgress = pathfinder;
+        var world = ctx.world();
         Baritone.getExecutor().execute(() -> {
             if (talkAboutIt) {
                 logDebug("Starting to search for path from " + start + " to " + goal);
             }
 
             PathCalculationResult calcResult = pathfinder.calculate(primaryTimeout, failureTimeout);
-            synchronized (pathPlanLock) {
-                Optional<PathExecutor> executor = calcResult.getPath().map(p -> new PathExecutor(PathingBehavior.this, p));
-                if (current == null) {
-                    if (executor.isPresent()) {
-                        if (executor.get().getPath().positions().contains(expectedSegmentStart)) {
-                            PathExecutor accepted = executor.get();
-                            PathExecutor kept = tryKeepCommitted(accepted);
-                            if (kept != null) {
-                                logDebug("Keeping committed path; new path not better by hysteresis margin");
-                                accepted = kept;
-                            } else {
-                                lastCommittedPath = accepted.getPath();
-                            }
-                            queuePathEvent(PathEvent.CALC_FINISHED_NOW_EXECUTING);
-                            current = accepted;
-                            resetEstimatedTicksToGoal(start);
-                        } else {
-                            logDebug("Warning: discarding orphan path segment with incorrect start");
+            ctx.minecraft().execute(() -> {
+                synchronized (pathPlanLock) {
+                    synchronized (pathCalcLock) {
+                        if (inProgress != pathfinder) {
+                            return;
                         }
-                    } else {
-                        if (calcResult.getType() != PathCalculationResult.Type.CANCELLATION && calcResult.getType() != PathCalculationResult.Type.EXCEPTION) {
-                            // don't dispatch CALC_FAILED on cancellation
-                            queuePathEvent(PathEvent.CALC_FAILED);
-                        }
+                        inProgress = null;
                     }
-                } else {
-                    if (next == null) {
-                        if (executor.isPresent()) {
-                            if (executor.get().getPath().getSrc().equals(current.getPath().getDest())) {
-                                queuePathEvent(PathEvent.NEXT_SEGMENT_CALC_FINISHED);
-                                next = executor.get();
-                            } else {
-                                logDebug("Warning: discarding orphan next segment with incorrect start");
-                            }
-                        } else {
-                            queuePathEvent(PathEvent.NEXT_CALC_FAILED);
-                        }
-                    } else {
-                        //throw new IllegalStateException("I have no idea what to do with this path");
-                        // no point in throwing an exception here, and it gets it stuck with inProgress being not null
-                        logDirect("Warning: PathingBehaivor illegal state! Discarding invalid path!");
+                    if (pathfinder.isCancellationRequested() || ctx.world() != world || ctx.player() == null) {
+                        return;
                     }
+                    applyPathResult(start, talkAboutIt, goal, calcResult, context);
                 }
-                if (talkAboutIt && current != null && current.getPath() != null) {
-                    if (goal.isInGoal(current.getPath().getDest())) {
-                        logDebug("Finished finding a path from " + start + " to " + goal + ". " + current.getPath().getNumNodesConsidered() + " nodes considered");
-                    } else {
-                        logDebug("Found path segment from " + start + " towards " + goal + ". " + current.getPath().getNumNodesConsidered() + " nodes considered");
-                    }
-                }
-                synchronized (pathCalcLock) {
-                    inProgress = null;
-                }
-            }
+            });
         });
     }
 
-    private PathExecutor tryKeepCommitted(PathExecutor incoming) {
-        if (!Baritone.settings().pathCommitHysteresis.value || lastCommittedPath == null || incoming == null) {
+    private void applyPathResult(BlockPos start, boolean talkAboutIt, Goal goal, PathCalculationResult calcResult,
+                                 CalculationContext calcContext) {
+        Optional<PathExecutor> executor = calcResult.getPath().map(p -> new PathExecutor(PathingBehavior.this, p));
+        if (current == null) {
+            if (executor.isPresent()) {
+                if (executor.get().getPath().positions().contains(expectedSegmentStart)) {
+                    PathExecutor accepted = executor.get();
+                    PathExecutor kept = Objects.equals(this.goal, goal) ? tryKeepCommitted(accepted, calcContext) : null;
+                    if (kept != null) {
+                        logDebug("Keeping committed path; new path not better by hysteresis margin");
+                        accepted = kept;
+                    }
+                    lastCommittedPath = null;
+                    queuePathEvent(PathEvent.CALC_FINISHED_NOW_EXECUTING);
+                    current = accepted;
+                    resetEstimatedTicksToGoal(start);
+                } else {
+                    logDebug("Warning: discarding orphan path segment with incorrect start");
+                }
+            } else {
+                if (calcResult.getType() != PathCalculationResult.Type.CANCELLATION && calcResult.getType() != PathCalculationResult.Type.EXCEPTION) {
+                    // don't dispatch CALC_FAILED on cancellation
+                    queuePathEvent(PathEvent.CALC_FAILED);
+                }
+            }
+        } else {
+            if (next == null) {
+                if (executor.isPresent()) {
+                    if (executor.get().getPath().getSrc().equals(current.getPath().getDest())) {
+                        queuePathEvent(PathEvent.NEXT_SEGMENT_CALC_FINISHED);
+                        next = executor.get();
+                    } else {
+                        logDebug("Warning: discarding orphan next segment with incorrect start");
+                    }
+                } else {
+                    queuePathEvent(PathEvent.NEXT_CALC_FAILED);
+                }
+            } else {
+                //throw new IllegalStateException("I have no idea what to do with this path");
+                // no point in throwing an exception here, and it gets it stuck with inProgress being not null
+                logDirect("Warning: PathingBehaivor illegal state! Discarding invalid path!");
+            }
+        }
+        if (talkAboutIt && current != null && current.getPath() != null) {
+            if (goal.isInGoal(current.getPath().getDest())) {
+                logDebug("Finished finding a path from " + start + " to " + goal + ". " + current.getPath().getNumNodesConsidered() + " nodes considered");
+            } else {
+                logDebug("Found path segment from " + start + " towards " + goal + ". " + current.getPath().getNumNodesConsidered() + " nodes considered");
+            }
+        }
+    }
+
+    private PathExecutor tryKeepCommitted(PathExecutor incoming, CalculationContext calcContext) {
+        if (!Baritone.settings().pathCommitHysteresis.value || lastCommittedPath == null) {
             return null;
         }
         IPath candidate = incoming.getPath();
-        java.util.List<BetterBlockPos> positions = lastCommittedPath.positions();
-        BetterBlockPos onPath = ctx.playerFeet();
-        int idx = positions.indexOf(onPath);
-        if (idx < 0) {
-            onPath = expectedSegmentStart;
-            idx = positions.indexOf(onPath);
-        }
-        if (idx < 0 || idx >= positions.size() - 1) {
+        BetterBlockPos feet = ctx.playerFeet();
+        List<BetterBlockPos> positions = lastCommittedPath.positions();
+        int idx = positions.indexOf(feet);
+        int candidateIndex = candidate.positions().indexOf(feet);
+        if (idx < 0 || idx >= positions.size() - 1 || candidateIndex < 0) {
             return null;
         }
-        Goal committedGoal = lastCommittedPath.getGoal();
-        Goal newGoal = candidate.getGoal();
-        if (committedGoal != null && newGoal != null && !committedGoal.equals(newGoal)) {
+        if (!Objects.equals(lastCommittedPath.getGoal(), candidate.getGoal())) {
             return null;
         }
-        CalculationContext calc = context != null ? context : new CalculationContext(baritone, false);
-        java.util.List<baritone.api.pathing.movement.IMovement> moves = lastCommittedPath.movements();
+        List<IMovement> moves = lastCommittedPath.movements();
         int end = Math.min(moves.size(), idx + 3);
         for (int i = idx; i < end; i++) {
-            baritone.api.pathing.movement.IMovement raw = moves.get(i);
-            if (raw instanceof Movement movement) {
-                double cost = movement.calculateCost(calc);
+            if (moves.get(i) instanceof Movement movement) {
+                double cost = movement.calculateCost(calcContext);
                 if (cost >= ActionCosts.COST_INF) {
                     return null;
                 }
             }
         }
         double remaining = lastCommittedPath.ticksRemainingFrom(idx);
-        double newCost = candidate.ticksRemainingFrom(0);
+        double newCost = candidate.ticksRemainingFrom(candidateIndex);
         if (!PathCommit.shouldKeepCommitted(remaining, newCost, Baritone.settings().pathCommitHysteresisTicks.value)) {
             return null;
         }
@@ -648,6 +654,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
         if (!reuse.snipsnapifpossible()) {
             return null;
         }
+        moves.subList(idx, moves.size()).forEach(IMovement::reset);
         return reuse;
     }
 
@@ -659,7 +666,11 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                 transformed = new GoalXZ(pos.getX(), pos.getZ());
             }
         }
-        IPath favorPath = previous != null ? previous : lastCommittedPath;
+        IPath favorPath = previous;
+        if (favorPath == null && Baritone.settings().pathCommitHysteresis.value && lastCommittedPath != null
+                && Objects.equals(lastCommittedPath.getGoal(), transformed)) {
+            favorPath = lastCommittedPath;
+        }
         Favoring favoring = new Favoring(context.getBaritone().getPlayerContext(), favorPath, context);
         if (Baritone.settings().setbackAvoidance.value) {
             favoring.applySetbacks(

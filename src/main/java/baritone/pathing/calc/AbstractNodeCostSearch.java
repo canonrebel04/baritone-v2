@@ -18,7 +18,6 @@
 package baritone.pathing.calc;
 
 import baritone.api.utils.BaritoneLog;
-import baritone.Baritone;
 import baritone.api.pathing.calc.IPath;
 import baritone.api.pathing.calc.IPathFinder;
 import baritone.api.pathing.goals.Goal;
@@ -89,18 +88,23 @@ public abstract class AbstractNodeCostSearch implements IPathFinder, Helper {
      */
     protected static final double MIN_IMPROVEMENT = 0.01;
 
-    AbstractNodeCostSearch(BetterBlockPos realStart, int startX, int startY, int startZ, Goal goal, CalculationContext context) {
+    AbstractNodeCostSearch(BetterBlockPos realStart, int startX, int startY, int startZ, Goal goal,
+                           CalculationContext context, int initialCapacity, float loadFactor) {
         this.realStart = realStart;
         this.startX = startX;
         this.startY = startY;
         this.startZ = startZ;
         this.goal = goal;
         this.context = context;
-        this.map = new Long2ObjectOpenHashMap<>(Baritone.settings().pathingMapDefaultSize.value, Baritone.settings().pathingMapLoadFactor.value);
+        this.map = new Long2ObjectOpenHashMap<>(initialCapacity, loadFactor);
     }
 
     public void cancel() {
         cancelRequested = true;
+    }
+
+    public boolean isCancellationRequested() {
+        return cancelRequested;
     }
 
     @Override
@@ -108,7 +112,10 @@ public abstract class AbstractNodeCostSearch implements IPathFinder, Helper {
         if (isFinished) {
             throw new IllegalStateException("Path finder cannot be reused!");
         }
-        cancelRequested = false;
+        if (cancelRequested) {
+            isFinished = true;
+            return new PathCalculationResult(PathCalculationResult.Type.CANCELLATION);
+        }
         try {
             IPath path = calculate0(primaryTimeout, failureTimeout).map(IPath::postProcess).orElse(null);
             if (cancelRequested) {
