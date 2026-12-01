@@ -79,7 +79,7 @@ components.java {
     }
 }
 
-task proguard(type: ProguardTask) {
+task proguard(type: ProguardTask, dependsOn: remapJar) {
     proguardVersion "7.9.1"
     compType "fabric"
 }
@@ -101,7 +101,9 @@ publishing {
         maven(MavenPublication) {
             groupId "meteordevelopment"
             artifactId "baritone"
-            artifact "../dist/baritone-api-fabric-" + version + ".jar"
+            artifact("../dist/baritone-api-fabric-" + version + ".jar") {
+                builtBy createDist
+            }
             artifact sourcesJar
         }
     }
